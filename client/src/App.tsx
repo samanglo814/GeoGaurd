@@ -1,4 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { MapContainer, TileLayer, CircleMarker, Polyline, Popup, Tooltip, useMap } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 
 type Page =
   | "dashboard"
@@ -874,6 +876,27 @@ const todayTransactions = apiTransactions.filter(
   );
 }
 
+function getTransactionRisk(transaction: Transaction) {
+  const analysis = transaction.geographicAnalysis;
+
+  if (!analysis || analysis.travelPossible == null) {
+    return "Not Evaluated";
+  }
+
+  if (analysis.travelPossible === true) {
+    return "Low";
+  }
+
+  const availableHours = analysis.availableMinutes / 60;
+
+  if (availableHours <= 0) {
+    return "High";
+  }
+
+  const requiredSpeed = analysis.geographicDistance / availableHours;
+
+  return requiredSpeed > 2000 ? "High" : "Medium";
+}
 function Transactions({
   setPage,
   apiTransactions,
@@ -883,148 +906,144 @@ function Transactions({
   apiTransactions: Transaction[];
   onSelectTransaction: (transaction: Transaction) => void;
 }) {
+  const [activeTab, setActiveTab] = useState<
+    "all" | "flagged" | "high"
+  >("all");
 
-  const [activeTab, setActiveTab] = useState<"all" | "flagged" | "high">("all");
-  const filteredTransactions = apiTransactions.filter((transaction) => {
-  const analysis = transaction.geographicAnalysis;
+  const [currentPage, setCurrentPage] = useState(1);
+  const transactionsPerPage = 20;
 
-  if (activeTab === "all") {
-    return true;
-  }
+  const flaggedTransactions = apiTransactions.filter(
+    (transaction) => getTransactionRisk(transaction) === "Medium"
+  );
 
-    if (activeTab === "flagged") {
-      if (!analysis || analysis.travelPossible !== false) {
-        return false;
-      }
+  const highRiskTransactions = apiTransactions.filter(
+    (transaction) => getTransactionRisk(transaction) === "High"
+  );
 
-      const availableHours = analysis.availableMinutes / 60;
+  const filteredTransactions =
+    activeTab === "flagged"
+      ? flaggedTransactions
+      : activeTab === "high"
+        ? highRiskTransactions
+        : apiTransactions;
 
-      if (availableHours <= 0) {
-        return false;
-      }
+  // Pagination calculations
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredTransactions.length / transactionsPerPage)
+  );
 
-      const requiredSpeed = analysis.geographicDistance / availableHours;
+  const pageNumber = Math.min(currentPage, totalPages);
 
-      return requiredSpeed <= 2000;
-    }
+  const startIndex = (pageNumber - 1) * transactionsPerPage;
 
-  if (activeTab === "high") {
-    if (!analysis || analysis.travelPossible !== false) {
-      return false;
-    }
+  const endIndex = Math.min(
+    startIndex + transactionsPerPage,
+    filteredTransactions.length
+  );
 
-    const availableHours = analysis.availableMinutes / 60;
+  const paginatedTransactions = filteredTransactions.slice(
+    startIndex,
+    endIndex
+  );
 
-    if (availableHours <= 0) {
-      return true;
-    }
-
-    const requiredSpeed = analysis.geographicDistance / availableHours;
-
-    return requiredSpeed > 2000;
-  }
-
-  return false;
-});
   return (
     <>
       <div className="toolbar">
         <div className="flex gap-2">
+          <button
+            className={`tab ${activeTab === "all" ? "active" : ""}`}
+            onClick={() => {
+              setActiveTab("all");
+              setCurrentPage(1);
+            }}
+          >
+            All transactions <span>{apiTransactions.length}</span>
+          </button>
 
-<button
-  className={`tab ${activeTab === "all" ? "active" : ""}`}
-  onClick={() => setActiveTab("all")}
->
-  All transactions <span>{apiTransactions.length}</span>
-</button>
+          <button
+            className={`tab ${activeTab === "flagged" ? "active" : ""}`}
+            onClick={() => {
+              setActiveTab("flagged");
+              setCurrentPage(1);
+            }}
+          >
+            Flagged <span>{flaggedTransactions.length}</span>
+          </button>
 
-<button
-  className={`tab ${activeTab === "flagged" ? "active" : ""}`}
-  onClick={() => setActiveTab("flagged")}
->
-  Flagged <span>
-
-
-{apiTransactions.filter((transaction) => {
-  const analysis = transaction.geographicAnalysis;
-
-  if (!analysis || analysis.travelPossible !== false) {
-    return false;
-  }
-
-  const availableHours = analysis.availableMinutes / 60;
-
-  if (availableHours <= 0) {
-    return false;
-  }
-
-  const requiredSpeed = analysis.geographicDistance / availableHours;
-
-  return requiredSpeed <= 2000;
-}).length}
-
-  </span>
-</button>
-
-  <button
-    className={`tab ${activeTab === "high" ? "active" : ""}`}
-    onClick={() => setActiveTab("high")}
-  >
-    High risk <span>
-      {apiTransactions.filter((transaction) => {
-        const analysis = transaction.geographicAnalysis;
-
-        if (!analysis || analysis.travelPossible !== false) {
-          return false;
-        }
-
-        const availableHours = analysis.availableMinutes / 60;
-
-        if (availableHours <= 0) {
-          return true;
-        }
-
-        const requiredSpeed = analysis.geographicDistance / availableHours;
-
-        return requiredSpeed > 2000;
-      }).length}
-    </span>
-  </button>
-
+          <button
+            className={`tab ${activeTab === "high" ? "active" : ""}`}
+            onClick={() => {
+              setActiveTab("high");
+              setCurrentPage(1);
+            }}
+          >
+            High risk <span>{highRiskTransactions.length}</span>
+          </button>
         </div>
+
         <div className="flex gap-2">
-          <button className="outline-btn"><Icon name="filter" size={15} /> Filters</button>
-          <button className="outline-btn"><Icon name="download" size={15} /> Export</button>
+          <button className="outline-btn">
+            <Icon name="filter" size={15} /> Filters
+          </button>
+
+          <button className="outline-btn">
+            <Icon name="download" size={15} /> Export
+          </button>
         </div>
       </div>
+
       <div className="mt-4">
-
-      <RecentTable
-        title={
-          activeTab === "all"
-            ? "All transactions"
-            : activeTab === "flagged"
-              ? "Flagged transactions"
-              : "High risk transactions"
-        }
-        full
-        onOpen={() => setPage("details")}
-        apiTransactions={filteredTransactions}
-        onSelectTransaction={onSelectTransaction}
-      />
-
+        <RecentTable
+          title={
+            activeTab === "all"
+              ? "All transactions"
+              : activeTab === "flagged"
+                ? "Flagged transactions"
+                : "High risk transactions"
+          }
+          full
+          onOpen={() => setPage("details")}
+          apiTransactions={paginatedTransactions}
+          onSelectTransaction={onSelectTransaction}
+        />
       </div>
+
       <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
-      <span>
-        Showing {apiTransactions.length > 0 ? 1 : 0}–
-        {apiTransactions.length} of {apiTransactions.length} transactions
-      </span>
-        <div className="flex gap-1">
-          <button className="page-btn">‹</button>
-          <button className="page-btn active">1</button>
-          <button className="page-btn">2</button>
-          <button className="page-btn">3</button>
-          <button className="page-btn">›</button>
+        <span>
+          Showing {filteredTransactions.length > 0 ? startIndex + 1 : 0}–
+          {endIndex} of {filteredTransactions.length} transactions
+        </span>
+
+        <div className="flex flex-wrap gap-1">
+          <button
+            className="page-btn"
+            disabled={pageNumber === 1}
+            onClick={() => setCurrentPage(pageNumber - 1)}
+          >
+            ‹
+          </button>
+
+          {Array.from({ length: totalPages }, (_, index) => (
+            <button
+              key={index + 1}
+              className={`page-btn ${
+                pageNumber === index + 1 ? "active" : ""
+              }`}
+              onClick={() => setCurrentPage(index + 1)}
+            >
+              {index + 1}
+            </button>
+          ))}
+
+          <button
+            className="page-btn"
+            disabled={pageNumber === totalPages}
+            onClick={() => setCurrentPage(pageNumber + 1)}
+          >
+            ›
+          </button>
         </div>
       </div>
     </>
@@ -1076,6 +1095,22 @@ const alerts = [
   );
 }
 
+function MapBounds({ positions }: { positions: [number, number][] }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (positions.length === 2) {
+      map.fitBounds(positions, {
+        padding: [50, 50],
+        maxZoom: 14
+      });
+    } else if (positions.length === 1) {
+      map.setView(positions[0], 12);
+    }
+  }, [map, positions]);
+
+  return null;
+}
 
 function MiniMap({
   large = false,
@@ -1086,44 +1121,148 @@ function MiniMap({
   selectedTransaction?: Transaction | null;
   previousTransaction?: Transaction | null;
 }) {
-  const distance = selectedTransaction?.geographicAnalysis?.geographicDistance;
+  const distance =
+    selectedTransaction?.geographicAnalysis?.geographicDistance;
+
+  const travelPossible =
+    selectedTransaction?.geographicAnalysis?.travelPossible;
+
+  // Determine the color based on travel feasibility
+  const routeColor =
+    travelPossible === false
+      ? "#e84453"
+      : travelPossible === true
+        ? "#16a34a"
+        : "#94a3b8";
+
+  // Retrieve the previous transaction coordinates
+  const previousPosition: [number, number] | null =
+    previousTransaction
+      ? [
+          previousTransaction.merchantInfo.merchantLatitude,
+          previousTransaction.merchantInfo.merchantLongitude
+        ]
+      : null;
+
+  // Retrieve the current transaction coordinates
+  const currentPosition: [number, number] | null =
+    selectedTransaction
+      ? [
+          selectedTransaction.merchantInfo.merchantLatitude,
+          selectedTransaction.merchantInfo.merchantLongitude
+        ]
+      : null;
+
+  const positions: [number, number][] = [];
+
+  if (previousPosition) positions.push(previousPosition);
+  if (currentPosition) positions.push(currentPosition);
 
   return (
     <div className={`map-canvas ${large ? "large" : ""}`}>
-      <div className="map-grid" />
-      <div className="land land-one" />
-      <div className="land land-two" />
-      <div className="land land-three" />
-      <svg viewBox="0 0 800 340" preserveAspectRatio="none">
-        <path d="M195 213 C350 90 500 100 654 160" fill="none" stroke="#e84453" strokeWidth="3" strokeDasharray="7 7" />
-        <circle cx="195" cy="213" r="8" fill="#2869f0" stroke="white" strokeWidth="5" />
-        <circle cx="654" cy="160" r="9" fill="#e84453" stroke="white" strokeWidth="5" />
-      </svg>
 
-      <div className="map-label from">
-        <b>Previous</b>
-        <span>
-          {previousTransaction
-            ? `${previousTransaction.merchantInfo.merchantCity}, ${previousTransaction.merchantInfo.merchantCountry}`
-            : "Not available"}
-        </span>
-      </div>
+      <MapContainer
+        center={currentPosition ?? previousPosition ?? [0, 0]}
+        zoom={positions.length ? 12 : 2}
+        style={{
+          height: "100%",
+          width: "100%",
+          zIndex: 0
+        }}
+      >
 
-      <div className="map-label to">
-        <b>Current</b>
-        <span>
-          {selectedTransaction
-            ? `${selectedTransaction.merchantInfo.merchantCity}, ${selectedTransaction.merchantInfo.merchantCountry}`
-            : "Not available"}
-        </span>
-      </div>
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
 
-      <div className="distance-pill">
+        <MapBounds positions={positions} />
+
+        {previousPosition && previousTransaction && (
+          <CircleMarker
+            center={previousPosition}
+            radius={8}
+            pathOptions={{
+              color: "#ffffff",
+              fillColor: "#2869f0",
+              fillOpacity: 1,
+              weight: 3
+            }}
+          >
+        <Tooltip permanent direction="top" offset={[0, -10]}>
+          <b>Previous</b>
+          <br />
+          {previousTransaction.merchantInfo.merchantCity}
+        </Tooltip>
+            <Popup>
+              <b>Previous Transaction</b>
+              <p>{previousTransaction.merchantInfo.merchantName}</p>
+              <p>
+                {previousTransaction.merchantInfo.merchantCity},
+                {" "}
+                {previousTransaction.merchantInfo.merchantCountry}
+              </p>
+              <p>${previousTransaction.amountSpent.toFixed(2)}</p>
+            </Popup>
+          </CircleMarker>
+        )}
+
+        {currentPosition && selectedTransaction && (
+          <CircleMarker
+            center={currentPosition}
+            radius={8}
+            pathOptions={{
+              color: "#ffffff",
+              fillColor: routeColor,
+              fillOpacity: 1,
+              weight: 3
+            }}
+          >
+            <Tooltip permanent direction="bottom" offset={[0, 10]}>
+              <b>Current</b>
+              <br />
+              {selectedTransaction.merchantInfo.merchantCity}
+            </Tooltip>
+
+            <Popup>
+              <b>Current Transaction</b>
+              <p>{selectedTransaction.merchantInfo.merchantName}</p>
+              <p>
+                {selectedTransaction.merchantInfo.merchantCity},
+                {" "}
+                {selectedTransaction.merchantInfo.merchantCountry}
+              </p>
+              <p>${selectedTransaction.amountSpent.toFixed(2)}</p>
+            </Popup>
+          </CircleMarker>
+        )}
+
+        {positions.length === 2 && (
+          <Polyline
+            positions={positions}
+            pathOptions={{
+              color: routeColor,
+              weight: 3,
+              dashArray: "7 7"
+            }}
+          />
+        )}
+
+      </MapContainer>
+
+      <div
+        className="distance-pill"
+        style={{
+          zIndex: 1,
+          color: routeColor
+        }}
+      >
         <Icon name="route" size={14} />
-        {distance != null ? ` ${distance.toFixed(1)} km` : " Not available"}
+        {distance != null
+          ? ` ${distance.toFixed(1)} km`
+          : " Not available"}
       </div>
 
-      {large && <div className="map-controls"><button>+</button><button>−</button></div>}
     </div>
   );
 }
@@ -1150,19 +1289,52 @@ if (!selectedTransaction) {
 return (
     <>
       <button className="back-btn" onClick={() => setPage("transactions")}>‹ Back to transactions</button>
-      <div className="mt-3 threat-banner">
-        <div className="flex items-center gap-4">
-          <span><Icon name="alert" size={24} /></span>
-          <div><h2>Impossible Travel Detected</h2><p>These transactions occurred too far apart to be physically possible.</p></div>
+<div
+  className={`mt-3 threat-banner ${
+    selectedTransaction.geographicAnalysis?.travelPossible === true
+      ? "feasible"
+      : selectedTransaction.geographicAnalysis?.travelPossible === false
+        ? ""
+        : "unevaluated"
+  }`}
+    >
+      <div className="flex items-center gap-4">
+        <span><Icon name="route" size={24} /></span>
+        <div>
+          <h2>
+            {selectedTransaction.geographicAnalysis?.travelPossible === false
+              ? "Impossible Travel Detected"
+              : selectedTransaction.geographicAnalysis?.travelPossible === true
+                ? "Travel Feasible"
+                : "Travel Not Evaluated"}
+          </h2>
+          <p>
+            {selectedTransaction.geographicAnalysis?.travelPossible === false
+              ? "These transactions occurred too far apart to be physically possible."
+              : selectedTransaction.geographicAnalysis?.travelPossible === true
+                ? "The distance between these transactions is feasible within the available time."
+                : "Insufficient information to determine travel feasibility."}
+          </p>
         </div>
-        <div className="text-right"><small>Travel possible</small><b>No</b></div>
       </div>
+
+      <div className="text-right">
+        <small>Travel possible</small>
+        <b>
+          {selectedTransaction.geographicAnalysis?.travelPossible === true
+            ? "Yes"
+            : selectedTransaction.geographicAnalysis?.travelPossible === false
+              ? "No"
+              : "Unknown"}
+        </b>
+      </div>
+    </div>
+
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.25fr_.75fr]">
         <div className="space-y-4">
           <div className="card p-5">
             <div className="card-heading">
               <div><h2>Transaction information</h2><p>Payment and merchant details</p></div>
-              <RiskBadge risk="High" />
             </div>
             <div className="mt-5 grid grid-cols-2 gap-x-8 gap-y-5">
               <DetailItem label="Merchant">
@@ -1177,7 +1349,11 @@ return (
               <DetailItem label="Transaction ID">
                 {selectedTransaction.transactionId}
               </DetailItem>
-              <DetailItem label="Transaction type">Online purchase</DetailItem>
+              <DetailItem label="Transaction type">
+                <span className="capitalize">
+                  {selectedTransaction.transactionType}
+                </span>
+              </DetailItem>
               <DetailItem label="Timestamp">
                 {new Date(selectedTransaction.transactionTimestamp).toLocaleString()}
               </DetailItem>
@@ -1186,8 +1362,15 @@ return (
                 {selectedTransaction.merchantInfo.merchantCity},{" "}
                 {selectedTransaction.merchantInfo.merchantCountry}
               </DetailItem>
-              <DetailItem label="Payment method">Visa ending in 4821</DetailItem>
-              <DetailItem label="Device">Chrome · macOS</DetailItem>
+              <DetailItem label="Device location">
+                {selectedTransaction.deviceInfo.deviceCity},{" "}
+                {selectedTransaction.deviceInfo.deviceCountry}
+              </DetailItem>
+
+              <DetailItem label="GPS accuracy">
+                {selectedTransaction.deviceInfo.accuracyMeters} meters
+              </DetailItem>
+
             </div>
           </div>
           <div className="card p-5">
@@ -1356,7 +1539,7 @@ function Geographic({
         <div className="card overflow-hidden">
           <div className="card-heading px-5 py-4">
             <div><h2>Transaction location path</h2><p>Previous and current transaction coordinates</p></div>
-            <button className="select-btn">Satellite view <span>⌄</span></button>
+            <span className="select-btn">Street map</span>
           </div>
           <MiniMap
             large
