@@ -8,6 +8,8 @@ import { analyzeTransactionTravel } from "./geographicAnalysis.js";
 const app = express();
 app.use(cors());
 const PORT = 3000;
+// Store previously calculated geographic analysis results
+const analysisCache = new Map();
 
 app.use(express.json());
 
@@ -73,10 +75,29 @@ for (let i = 0; i < transactions.length; i++)
 
     const previousTransaction = transactions[i - 1];
 
-    const analysis = await analyzeTransactionTravel(
+    // Identify the transaction pair and its current data
+    const cacheKey = JSON.stringify([
         previousTransaction,
         transaction
-    );
+    ]);
+
+    let analysis;
+
+    // Reuse existing analysis if available
+    if (analysisCache.has(cacheKey))
+    {
+        analysis = analysisCache.get(cacheKey);
+    }
+    else
+    {
+        analysis = await analyzeTransactionTravel(
+            previousTransaction,
+            transaction
+        );
+
+        // Cache successful routing results and online transactions
+        analysisCache.set(cacheKey, analysis);
+    }
 
     analyzedTransactions.push({
         ...transaction,

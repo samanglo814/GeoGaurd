@@ -162,7 +162,17 @@ async function analyzeTransactionTravel(previousTransaction, currentTransaction)
             travelPossible: null
         };
     }
-
+    // Skip routing API if travel is already geographically impossible
+    if (!estimateTravelPossible(geographicDistance, availableMinutes))
+    {
+        return {
+            availableMinutes,
+            geographicDistance,
+            drivingDistance: null,
+            requiredTravelMinutes: null,
+            travelPossible: false
+        };
+    }
     // Get realistic driving distance and travel time
     const route = await getRouteInfo(
         previousTransaction.merchantInfo.merchantLongitude,

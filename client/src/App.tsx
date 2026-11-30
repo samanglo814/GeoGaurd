@@ -884,7 +884,7 @@ function getTransactionRisk(transaction: Transaction) {
   }
 
   if (analysis.travelPossible === true) {
-    return "Low";
+    return "Safe";
   }
 
   const availableHours = analysis.availableMinutes / 60;
@@ -1334,7 +1334,11 @@ return (
         <div className="space-y-4">
           <div className="card p-5">
             <div className="card-heading">
-              <div><h2>Transaction information</h2><p>Payment and merchant details</p></div>
+              <div>
+                <h2>Transaction information</h2>
+                <p>Payment and merchant details</p>
+              </div>
+              <RiskBadge risk={getTransactionRisk(selectedTransaction)} />
             </div>
             <div className="mt-5 grid grid-cols-2 gap-x-8 gap-y-5">
               <DetailItem label="Merchant">
@@ -1466,11 +1470,23 @@ return (
             </div>
           </div>
           <div className="card p-5">
-            <h2 className="text-sm font-extrabold text-slate-900">Take action</h2>
-            <p className="mt-1 text-xs text-slate-400">Choose how to resolve this alert</p>
-            <button className="danger-btn mt-5 w-full"><Icon name="close" /> Block transaction</button>
-            <button className="safe-btn mt-2 w-full"><Icon name="check" /> Mark as safe</button>
-            <button className="outline-btn mt-2 w-full justify-center">Contact account holder</button>
+            <h2 className="text-sm font-extrabold text-slate-900">
+              Recommended action
+            </h2>
+
+            <p className="mt-3 text-sm text-slate-600">
+              {selectedTransaction.geographicAnalysis?.travelPossible === false
+                ? "Flag this transaction for manual review and verify the account holder's activity."
+                : selectedTransaction.geographicAnalysis?.travelPossible === true
+                  ? "No geographic anomaly detected. Continue routine monitoring."
+                  : "Additional transaction data is required before assessing travel feasibility."}
+            </p>
+
+            <p className="mt-4 text-xs text-slate-400">
+              GeoGaurd provides geographic risk assessments.
+              Transaction authorization and account management
+              are outside the scope of this prototype.
+            </p>
           </div>
         </div>
       </div>
