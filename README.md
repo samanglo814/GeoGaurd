@@ -1,12 +1,12 @@
-# GeoGaurd – Geographic Fraud Detection System
+# GeoGuard – Geographic Fraud Detection System
 
-GeoGaurd is a full-stack fraud detection prototype that identifies potentially fraudulent financial transactions through geographic location analysis and impossible-travel detection. The application evaluates whether consecutive transactions could realistically occur within the available travel time and presents the results through an interactive fraud monitoring dashboard.
+GeoGuard is a full-stack fraud detection prototype that identifies potentially fraudulent financial transactions through geographic location analysis and impossible-travel detection. The application evaluates whether consecutive transactions could realistically occur within the available travel time and presents the results through an interactive fraud monitoring dashboard.
 
 This project was developed as part of a semester-long mentorship program to explore software engineering, financial technology, cybersecurity, and full-stack application development.
 
 ## Project Overview
 
-Financial fraud can occur when payment credentials are used in geographically distant locations within an unrealistic timeframe. GeoGaurd addresses this problem by analyzing transaction timestamps, geographic coordinates, and estimated travel times to identify suspicious activity.
+Financial fraud can occur when payment credentials are used in geographically distant locations within an unrealistic timeframe. GeoGuard addresses this problem by analyzing transaction timestamps, geographic coordinates, and estimated travel times to identify suspicious activity.
 
 The system uses synthetic financial transactions to simulate realistic fraud detection scenarios without accessing sensitive customer or banking information.
 
